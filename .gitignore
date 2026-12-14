@@ -221,3 +221,40 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project-specific ignore rules
+# Python environment
+.venv/
+__pycache__/
+*.pyc
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data
+data/raw/*
+data/processed/*
+data/samples/*
+
+# Model artifacts
+models/*
+mlruns/
+mlartifacts/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Credentials and secrets
+.env
+.env.*
+.aws/
+*.pem
+
+# System files
+.DS_Store
+
+# Include trained sentiment model artifacts
+!models/sentiment_model.joblib
+!models/tfidf_vectorizer.joblib
