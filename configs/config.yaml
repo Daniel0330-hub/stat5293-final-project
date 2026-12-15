@@ -1,0 +1,21 @@
+seed: 42
+hll_precision: 14
+train_end: 70
+validation_end: 85
+tfidf:
+  max_features: 35000
+  min_df: 4
+  ngram_range: [1, 2]
+  sublinear_tf: true
+logistic:
+  C: 4
+  max_iter: 500
+  class_weight: balanced
+bayes_alpha: 0.3
+svd_dimensions: 24
+lightgbm:
+  n_estimators: 100
+  num_leaves: 31
+  class_weight: balanced
+  n_jobs: 2
+  verbosity: -1

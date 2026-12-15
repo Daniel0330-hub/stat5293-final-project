@@ -1,0 +1,6 @@
+product_category	review_id	customer_id	product_id	review_date	star_rating	review_headline	review_body
+Demo	r1	c1	p1	2015-01-01	5	Great	Item
+Demo	r2	c2	p2	2015-01-02	4	great	item
+Demo	r3	c3	p1	2015-01-03	3	Mixed	""
+Demo	r4	c4	p2	2015-01-04	9	Invalid	body
+Demo		c5	p3	2015-01-05	1	Bad	bad

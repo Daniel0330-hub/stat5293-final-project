@@ -1,0 +1,9 @@
+product_category,verified_purchase,n,rating,pos
+Personal_Care_Appliances,Y,63312,4.0406,47080
+Personal_Care_Appliances,N,22669,3.801,15474
+Gift Card,N,13044,4.5776,11654
+Gift Card,Y,136042,4.7461,127914
+Digital_Software,Y,70860,3.543,43719
+Digital_Software,N,31224,3.531,19384
+Digital_Video_Games,Y,124316,3.9243,88674
+Digital_Video_Games,N,21115,3.434,12409
