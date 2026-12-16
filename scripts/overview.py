@@ -28,12 +28,12 @@ r.set_title("Test macro F1", loc="left", fontweight="bold", pad=14)
 r.barh(
     s.index,
     s.macro,
-    color=[TEAL if i == "Logistic" else "#9ab0be" for i in s.index],
+    color=[TEAL if i == s.index[-1] else "#9ab0be" for i in s.index],
     height=0.6,
 )
 for i, v in enumerate(s.macro):
     r.text(v + 0.015, i, f"{v:.3f}", va="center", color=INK)
-r.set_xlim(0, 0.85)
+r.set_xlim(0, 0.91)
 r.set_xlabel("Models ordered by validation macro F1")
 for ax in [l, r]:
     ax.spines[["top", "right", "left"]].set_visible(False)

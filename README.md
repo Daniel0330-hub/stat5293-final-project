@@ -1,49 +1,65 @@
-# Amazon review sentiment — STAT 5293 V2
+# Amazon review sentiment with PC · STAT 5293 V2
 
-Daize Li · Fall 2026
+Daize Li · Fall 2026 · Revised December 16
 
-**[Read the six-page report](reports/STAT5293_V2_Daize_Li.pdf)** · [Inspect the executed notebook](notebooks/02_four_categories.ipynb) · [Model comparison](reports/scores.csv)
+**[Six-page final report](reports/STAT5293_V2_Daize_Li.pdf)** · [Data audit notebook](notebooks/01_data_quality.ipynb) · [Model results notebook](notebooks/02_five_categories.ipynb) · [All six models](reports/scores.csv)
 
-The AWS run used 482,582 reviews from Digital Software, Digital Video Games, Gift Card and Personal Care Appliances. All rows entered the analysis, including three with a headline but no body. The dataset is the [Amazon US Customer Reviews dataset](https://www.kaggle.com/datasets/cynthiarempel/amazon-us-customer-reviews-dataset). Raw reviews, model binaries, local environments and credentials are excluded.
+The revision adds **6,908,554 PC reviews** to all 482,582 reviews in the original submission. The five-category pipeline assigns every one of the **7,391,136 reviews** to training, validation or testing. It predicts negative (1–2 stars), neutral (3) or positive (4–5) sentiment from the headline and body.
 
-![Four-category results](reports/figures/overview.png)
+![Rating distributions and model performance](reports/figures/overview.png)
 
-**Selected model** · Logistic regression scored 0.7375 validation macro F1 and 0.7317 test macro F1. Of 69,961 test reviews, 61,155 were correctly classified. The neutral class had the lowest F1 (0.4281).
+## Findings
 
-[Data quality](notebooks/01_data_quality.ipynb) · [Athena DDL](appendix/athena.sql) · [Full split counts](reports/coverage.csv) · [Test suite](tests/) · [Workflow](.github/workflows/ci.yml)
+Balanced logistic classification trained by averaged stochastic gradient descent won on validation macro F1 (0.7748). On 1,094,451 test reviews, accuracy was **90.53%** and macro F1 was **0.7712**. Neutral reviews were hardest to identify, with [F1 of 0.5062](reports/classes.csv). The original batch logistic regression was also refitted and scored 0.7535 test macro F1.
 
-## Inspect without AWS
-The notebook embeds aggregate tables for portability. It reads the checked-in CSVs when available, reconciles the sample counts and reconstructs performance from the confusion matrix. It runs offline with Python, pandas and NumPy. To reproduce the tests and PDF from this directory, use Python 3.13 and uv.
+| Category | Reviews | Test reviews | Test macro F1 |
+| --- | ---: | ---: | ---: |
+| PC | 6,908,554 | 1,024,490 | 0.7720 |
+| Digital Software | 102,084 | 15,353 | 0.7577 |
+| Digital Video Games | 145,431 | 21,046 | 0.7572 |
+| Gift Card | 149,086 | 20,900 | 0.7235 |
+| Personal Care Appliances | 85,981 | 12,662 | 0.7445 |
+
+PC supplies 93.5% of reviews. Giving each category equal weight yields mean macro F1 of 0.7510. Restricting the new predictions to the [original four categories](reports/comparison.csv) gives 0.7567 on 69,961 test reviews, up from 0.7317 in [the previous submission](https://github.com/Daniel0330-hub/stat5293-final-project/tree/817e0d5). Feature fitting and the selected estimator also changed, so this comparison cannot isolate the effect of adding PC.
+
+## Data and execution
+
+1. **AWS Academy Learner Lab** · The PC TSV matched the local file by [SHA-256](configs/sha256.txt). In us-east-1, the file was stored in S3 and registered in Athena. [The SQL appendix](appendix/athena.sql) combines it with the four existing Parquet categories in a new table, `dsoaws.stat5293_five_1216`. [Athena results](reports/athena/five_counts.csv) match independently computed local counts by category, distinct review ID within category and star rating.
+2. **Local data analysis** · PyArrow processed the five original TSVs in line-aligned blocks. DuckDB computed [rating and HyperLogLog statistics](reports/audit.csv), [exact counts](reports/activity.csv), [missingness](reports/quality.csv) and [temporal trends](reports/yearly.csv). All review IDs were unique. The 193 blank bodies retained headlines and the six blank headlines retained bodies.
+3. **Local training** · BLAKE2b of normalized text assigns identical text to the same split. The [split totals](reports/coverage.csv) are 5,177,779 training, 1,118,906 validation and 1,094,451 test records. Every 64th training text per block supplied 81,060 documents for vocabulary selection and the 24-component SVD basis. Smoothed IDF and classifier training used the entire training split. The models use 35,000 unigram and bigram features or their SVD projection. Ratings and categories are excluded from the predictors.
+4. **Evaluation** · Validation macro F1 determines selection. The [confusion matrix](reports/matrix.csv) and [category results](reports/groups.csv) cover the held-out test split. Star language in reviews and recurring products or customers may increase scores relative to future data.
+
+## Verify without AWS
+
+Use Python 3.13 and uv from the repository root. GitHub Actions runs these checks on Linux. macOS may require libomp for LightGBM.
 
 ```sh
 uv sync --locked
 uv run --locked pytest -q
 uv run --locked python -m amazon_review_sentiment.report
+uv run --locked python scripts/overview.py
 ```
 
-Linux is the CI target. A local macOS LightGBM installation may also require libomp. The test suite uses a synthetic fixture and saved aggregate outputs. No AWS account is needed for the tests.
+The two executed notebooks use pandas and NumPy to inspect the committed aggregates. The [tests](tests/) include a synthetic TSV block, feature weighting, model probabilities, AWS reconciliation and reconstruction of the reported metrics.
 
-## Reproduce on SageMaker
-Use the Learner Lab role in us-east-1 with access to the dsoaws database and the project's S3 bucket. Run from the project root in a copy of the repository. A rerun writes local report files, Athena results and model binaries and incurs normal AWS resource usage.
+## Reproduce training
+
+Use a clean checkout on a local machine or a sufficiently provisioned SageMaker instance. Allow at least 25 GB of free space for the source files, cached matrices and temporary files. The run used a 16 GB machine. Raw reviews, local environments, credentials and model binaries are excluded from Git.
 
 ```sh
-export REVIEW_BUCKET="s3://YOUR-WRITABLE-BUCKET/"
+bash scripts/download_data.sh
 bash scripts/run_pipeline.sh
-uv run --locked python -m amazon_review_sentiment.predict "Simple to install and works well"
+uv run --locked python -m amazon_review_sentiment.predict "The mouse works perfectly"
 ```
 
-The default run uses the verified Parquet table named in reports/table.txt. If recreating it in another lab, set REVIEW_BUCKET to your writable S3 URI and run the command below. The TSV table must have the 15 fields listed in reports/source.sql. The project checks the live category inventory before writing a new, unique prefix. If only the original game and gift card categories are present, put the two supplemental, uncompressed TSV files in data/raw. No TSV is appended when its category already exists.
+If Kaggle requires authentication, download the [five TSVs](configs/sha256.txt) from [Amazon US Customer Reviews](https://www.kaggle.com/datasets/cynthiarempel/amazon-us-customer-reviews-dataset) into data/raw or set RAW_DIR to the TSV directory and skip the download step. The pipeline verifies checksums, reconciles cached labels and splits, and recomputes all IDF weights for verification. Metrics can vary slightly by platform.
+
+## Repeat the AWS check
+
+With a Learner Lab role authorized for the existing table, set ATHENA_OUTPUT to a writable S3 query-results prefix and run the following command. Athena scans incur AWS usage.
 
 ```sh
-REBUILD_PARQUET=1 bash scripts/run_pipeline.sh
+uv run --locked --extra aws python scripts/check_athena.py
 ```
 
-The pipeline reads 25,000 rows per conversion batch and 5,000 per modeling batch. It uses a text-grouped 70/15/15 hash split. Repeated text remains in one partition. During the audit, compact model inputs are written in batches to temporary Parquet files. Only after the audit are they loaded for training. The original SageMaker run compared three classifiers and then two additional candidates. This package consolidates both passes and ranks all five by validation macro F1. Only load joblib models that you created yourself.
-
-## Evidence and scope
-- Parts I–II use pyproject.toml, uv.lock, configs/, reports/source.sql and src/amazon_review_sentiment/cloud.py.
-- Part III uses sql/ and the activity, quality, verified, lengths, yearly and audit CSVs. The earlier Athena exports in reports/athena/ are preserved as reference. Their temporal table excludes three blank bodies. Use reports/yearly.csv for the full population. Python HLL++ and Athena approximate counts can differ.
-- Parts IV–VI use sample.py, preprocess.py, train.py, evaluate.py, predict.py and the split, coverage, scores, groups, classes and matrix CSVs.
-- Parts VII–IX use tests/, scripts/run_pipeline.sh, Makefile and .github/workflows/ci.yml. CI runs on push and pull requests. The report interprets this fixed dataset and model comparison. Review its text if changing the data or settings.
-
-The AWS CSV values were transcribed from the executed SageMaker outputs and checked against totals. The review notebook was rebuilt from these aggregates. Optional DistilBERT, online SGD, an API endpoint and MLflow are outside this run.
+To rebuild the table in the course environment, place the PC TSV alone under the input prefix in the appendix, supply the bucket name, select database dsoaws and use fresh destination names and an empty output prefix. The source table must contain the four original categories. For additional exploratory queries in [sql](sql/), replace TBL with the five-category table name.

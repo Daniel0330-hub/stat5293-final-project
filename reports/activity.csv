@@ -1,9 +1,11 @@
 product_category,kind,entities,singles,peak
-Digital_Software,product,2998,1065,9470
-Gift Card,customer,143181,137748,7
-Gift Card,product,1780,303,28879
-Digital_Software,customer,94314,88380,19
-Personal_Care_Appliances,customer,83067,80730,26
-Personal_Care_Appliances,product,17562,10178,3927
-Digital_Video_Games,customer,113405,97742,95
-Digital_Video_Games,product,7948,2088,5125
+Digital_Software,customer,94314,88380.0,19
+Digital_Software,product,2998,1065.0,9470
+Digital_Video_Games,customer,113405,97742.0,95
+Digital_Video_Games,product,7948,2088.0,5125
+Gift Card,customer,143181,137748.0,7
+Gift Card,product,1780,303.0,28879
+PC,customer,4056329,2885386.0,458
+PC,product,441964,192817.0,23313
+Personal_Care_Appliances,customer,83067,80730.0,26
+Personal_Care_Appliances,product,17562,10178.0,3927

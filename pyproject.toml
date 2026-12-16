@@ -2,7 +2,19 @@
 name="amazon-review-sentiment"
 version="0.1.0"
 requires-python=">=3.13,<3.14"
-dependencies=["scikit-learn","pandas","numpy","matplotlib","datasketch","joblib","pyarrow","pyyaml","lightgbm","threadpoolctl"]
+dependencies=[
+    "scikit-learn",
+    "pandas",
+    "numpy",
+    "matplotlib",
+    "datasketch",
+    "joblib",
+    "pyarrow",
+    "pyyaml",
+    "lightgbm",
+    "threadpoolctl",
+    "duckdb>=1.2",
+]
 [project.optional-dependencies]
 aws=["awswrangler","boto3","ipykernel"]
 [dependency-groups]

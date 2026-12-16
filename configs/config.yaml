@@ -1,5 +1,4 @@
 seed: 42
-hll_precision: 14
 train_end: 70
 validation_end: 85
 tfidf:

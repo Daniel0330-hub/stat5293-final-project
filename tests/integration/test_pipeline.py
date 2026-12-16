@@ -1,49 +1,53 @@
-import pandas as pd
+import numpy as np
+import pyarrow.parquet as pq
+import pytest
+from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer
+from sklearn.naive_bayes import MultinomialNB
 
-from amazon_review_sentiment.eda import audit
-from amazon_review_sentiment.train import models
+from amazon_review_sentiment.full_train import weight
+from amazon_review_sentiment.prepare import write_block
+from amazon_review_sentiment.sample import bucket
 
 
-def test_chunks_and_models():
-    rows = [
-        [
-            "A",
-            str(i),
-            str(i),
-            str(i % 10),
-            "2013-01-01",
-            str(i % 5 + 1),
-            "",
-            ["bad", "poor", "average", "good", "great"][i % 5]
-            + " item feature"
-            + str(i % 35)
-            + " "
-            + str(i),
-        ]
-        for i in range(600)
+def test_block(tmp_path):
+    path = tmp_path / "test.tsv"
+    row = [
+        "US",
+        "1",
+        "r",
+        "p",
+        "2",
+        "device",
+        "PC",
+        "4",
+        "0",
+        "0",
+        "N",
+        "Y",
+        "Good<br>",
+        "",
+        "2015-01-01",
     ]
-    df = pd.DataFrame(
-        rows,
-        columns=[
-            "product_category",
-            "review_id",
-            "customer_id",
-            "product_id",
-            "review_date",
-            "star_rating",
-            "review_headline",
-            "review_body",
-        ],
-    )
-    stats, _, _, d = audit([df, df[:2]])
-    assert stats.loc["A", "duplicate_id"] == 2
-    assert d.text.is_unique
-    for _, model in models():
-        a = d[d.split == "train"]
-        t = d[d.split == "test"]
-        assert len(model.fit(a.text, a.y).predict(t.text)) == len(t) > 0
-        import numpy as np
+    path.write_text("\t".join(row) + "\n")
+    out = tmp_path / "test.parquet"
+    write_block((path, 0, path.stat().st_size, "PC", out))
+    result = pq.read_table(out).to_pylist()[0]
+    assert result["bucket"] == bucket("good")
+    assert result["body_length"] == 0 and result["star_rating"] == 4
+    assert result["text"] == "good"
+    with pytest.raises(AssertionError):
+        write_block((path, 0, path.stat().st_size, "Gift Card", out))
 
-        proba = model.predict_proba(t.text)
-        assert proba.shape == (len(t), 3)
-        assert np.allclose(proba.sum(axis=1), 1, atol=1e-5)
+
+def test_features_and_probabilities():
+    x = CountVectorizer(dtype=np.float32).fit_transform(
+        ["awful bad bad", "okay", "very good", "bad", "good"]
+    )
+    tf = TfidfTransformer(sublinear_tf=True).fit(x[:3])
+    actual = weight(x.copy(), tf.idf_)
+    np.testing.assert_allclose(actual.toarray(), tf.transform(x).toarray(), atol=1e-6)
+    model = MultinomialNB(alpha=0.3).partial_fit(
+        actual[:3], [0, 1, 2], classes=[0, 1, 2]
+    )
+    np.testing.assert_allclose(model.predict_proba(actual[3:]).sum(axis=1), 1)
+    assert model.predict(actual[3:]).tolist() == [0, 2]

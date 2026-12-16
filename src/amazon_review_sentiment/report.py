@@ -1,4 +1,4 @@
-"""Render the four-category study from aggregate CSV files only."""
+"""Render the five-category study from aggregate CSV files only."""
 
 import textwrap
 from pathlib import Path
@@ -17,12 +17,13 @@ TEAL = "#007970"
 GRAY = "#475d70"
 PALE = "#eaf4f2"
 COLORS = ["#b24d37", "#dba642", "#078079"]
-NAMES = ["Software", "Video games", "Gift cards", "Personal care"]
+NAMES = ["Software", "Video games", "Gift cards", "Personal care", "PC"]
 CATS = [
     "Digital_Software",
     "Digital_Video_Games",
     "Gift Card",
     "Personal_Care_Appliances",
+    "PC",
 ]
 plt.rcParams.update(
     {
@@ -133,6 +134,7 @@ def end(pdf):
 
 def render():
     a = read("audit").loc[CATS]
+    cloud = read("athena/five_counts").loc[CATS]
     q = read("quality").loc[CATS]
     s = read("split").loc[["train", "valid", "test"]]
     score = read("scores").sort_values("validation_macro", ascending=False)
@@ -143,86 +145,84 @@ def render():
     v = read("verified")
     lengths = read("lengths")
     years = read("yearly")
-    assert a.reviews.sum() == s.values.sum() == coverage.values.sum() == 482582
-    assert score.index[0] == "Logistic", (
-        "Update interpretation if model selection changes"
-    )
+    assert a.reviews.sum() == s.values.sum() == coverage.values.sum() == 7391136
+    matched = read("comparison").loc["Original four pooled"]
+    best = score.iloc[0]
+    name = score.index[0]
     with PdfPages(
         "reports/STAT5293_V2_Daize_Li.pdf",
-        metadata={"Title": "Predicting Amazon review sentiment", "Author": "Daize Li"},
+        metadata={"Title": "Amazon review sentiment with PC", "Author": "Daize Li"},
     ) as pdf:
-        start(1, "PROJECT V2     /     OVERVIEW", "Predicting Amazon review sentiment")
+        start(
+            1, "PROJECT V2     /     PC REVISION", "Predicting Amazon review sentiment"
+        )
         text(
             42,
             111,
-            "Daize Li     |     STAT 5293, Prof. Slavov     |     December 2026",
+            "Daize Li     |     STAT 5293, Prof. Slavov     |     16 December 2026",
             10,
             GRAY,
         )
         for i, (label, value) in enumerate(
             [
-                ("REVIEWS", "482,582"),
-                ("TEST ACCURACY", "87.41%"),
-                ("TEST MACRO F1", "0.7317"),
+                ("REVIEWS", "7,391,136"),
+                ("TEST ACCURACY", f"{best.accuracy:.2%}"),
+                ("TEST MACRO F1", f"{best.macro:.4f}"),
             ]
         ):
             x = 42 + i * 179
             box(x, 149, 170, 72, PALE)
             text(x + 11, 160, label, 8, TEAL, True)
             text(x + 11, 180, value, 21, INK, True)
-        section(249, "How much does the text tell us?")
+        section(249, "What changed when PC was added?")
         para(
             275,
-            "The task is to infer a three-level rating from a review headline and body. A rating of one or two stars is negative, three is neutral, and four or five is positive. Ratings serve as a proxy for sentiment. They can also reflect delivery, price or a particular transaction.",
+            "The PC file contributes 6,908,554 reviews, or 93.5% of the revised population. All 482,582 reviews from the original four categories remain. The six models below were fit again on the combined training set. The final test set contains 1,094,451 reviews.",
         )
         para(
             345,
-            "Class-balanced logistic regression was the strongest of five candidates on validation macro F1. On the held-out test set, its macro F1 was 0.7317, compared with 0.2865 for always predicting positive. Neutral reviews remained the hardest class, with an F1 of 0.4281.",
+            f"{name} had the highest validation macro F1. Its test macro F1 was {best.macro:.4f} overall and {groups.loc['PC', 'macro']:.4f} on PC. The original four categories provide a separate check on whether the high-volume category masks weaker results elsewhere.",
         )
-        section(432, "I   /   Environment and project structure")
+        section(432, "I   /   Environment and target")
         para(
             458,
-            "SageMaker JupyterLab ran the study in AWS Academy Learner Lab, us-east-1. Python 3.13 and uv isolated dependencies. The package separates ingestion, cleaning, hashing, exploratory analysis, model training, evaluation and prediction. The lockfile records the environment.",
+            "The headline and body predict a three-level rating. One or two stars are negative, three neutral and four or five positive. Ratings are an imperfect proxy for sentiment. A complaint can coexist with a favorable overall rating.",
         )
         table(
-            539,
-            ["Project component", "Purpose"],
+            536,
+            ["Stage", "Execution and evidence"],
             [
                 [
-                    "configs/ and sql/",
-                    "Model settings, category list and Athena aggregates",
+                    "Cloud data engineering",
+                    "AWS Learner Lab, S3, Glue and Athena in us-east-1",
+                ],
+                ["Full-data model rerun", "Local Python 3.13, uv, PyArrow and DuckDB"],
+                [
+                    "Text classification",
+                    "scikit-learn and LightGBM, disk-backed sparse matrices",
                 ],
                 [
-                    "src/amazon_review_sentiment/",
-                    "Reusable pipeline and report generator",
+                    "Evaluation",
+                    "Validation macro F1, test scores and category breakdown",
                 ],
-                [
-                    "notebooks/ and scripts/",
-                    "Result inspection and end-to-end execution",
-                ],
-                ["reports/", "Aggregate evidence and this report"],
-                [
-                    "tests/ and .github/workflows/",
-                    "Fixtures, assertions and continuous integration",
-                ],
+                ["Reproduction", "Source, notebooks, tests and GitHub Actions"],
             ],
-            [182, 346],
-            25,
+            [170, 358],
+            24,
         )
         para(
-            705,
-            "Source: Amazon US Customer Reviews, Kaggle mirror by cynthiarempel. Course references: Lectures 19, 22–23 and 24, and the STAT 5293 V2 template.",
+            702,
+            "Source: Amazon US Customer Reviews, Kaggle mirror by cynthiarempel. Course materials: STAT 5293 V2 template and Lectures 19, 22–23 and 24.",
             104,
-            8.7,
+            8.8,
         )
         end(pdf)
-
         start(
-            2, "PART II     /     DATA ENGINEERING", "Four categories, one audit trail"
+            2, "PART II     /     DATA ENGINEERING", "Five categories, one audit trail"
         )
         para(
             113,
-            "The existing dsoaws.amazon_reviews_tsv table already held all four categories. The pipeline selected all 15 fields without filtering on body or rating. It skipped local fallback files for categories already present, so the same TSV could not enter twice.",
+            "The 3,648,888,910-byte PC file matched the local file by SHA-256. Athena table dsoaws.stat5293_five_1216 combines PC and the four original categories. Counts by category and star rating match the local Parquet analysis.",
         )
         section(185, "Schema and example")
         table(
@@ -259,27 +259,27 @@ def render():
         section(463, "From S3 to partitioned Parquet")
         para(
             489,
-            "Athena streamed batches of 25,000 rows through AWS SDK for pandas. The writer cast ratings and vote counts to integers, converted review dates, derived year and partitioned Parquet by product category. Glue registered the table. Athena then recounted each partition.",
+            "The AWS revision keeps the original four-category Parquet dataset intact and adds a separate PC source. Locally, 12 MB blocks are read at line boundaries, validated against the 15 fields, typed and written to category partitions for training.",
         )
         table(
-            563,
+            553,
             ["Category", "Source rows", "Parquet rows", "Distinct IDs", "Blank bodies"],
             [
                 [
                     NAMES[i],
-                    f"{a.reviews.iloc[i]:,}",
+                    f"{cloud.reviews.iloc[i]:,}",
                     f"{q.n.iloc[i]:,}",
                     f"{q.ids.iloc[i]:,}",
                     int(q.blanks.iloc[i]),
                 ]
-                for i in range(4)
+                for i in range(5)
             ],
             [122, 104, 107, 95, 100],
             22,
         )
         para(
-            692,
-            "All four counts agree. Three blank bodies were retained using their headlines. The earlier body-filtered analysis excluded these three records. No rating or date was missing.",
+            698,
+            "All five counts agree. The 193 missing bodies and six missing headlines did not overlap. All reviews had usable text, valid ratings, dates and unique review IDs.",
             102,
             9,
         )
@@ -292,7 +292,7 @@ def render():
         )
         para(
             113,
-            "Across all reviews, 366,308 were positive (75.9%), 86,131 negative (17.8%) and 30,143 neutral (6.2%). Five stars alone accounted for 305,693 reviews. The category differences below explain why a single aggregate accuracy can be misleading.",
+            "Across all reviews, 5,641,686 were positive (76.3%), 1,205,511 negative (16.3%) and 543,939 neutral (7.4%). PC alone supplied 4,106,866 five-star reviews. The rare neutral class receives the same weight as each other class in macro F1.",
         )
         vals = (
             np.array([a["1"] + a["2"], a["3"], a["4"] + a["5"]]).T
@@ -300,7 +300,7 @@ def render():
             * 100
         )
         ax = axes(135, 208, 420, 124)
-        left = np.zeros(4)
+        left = np.zeros(5)
         for j, label in enumerate(["Negative", "Neutral", "Positive"]):
             ax.barh(
                 NAMES, vals[:, j], left=left, height=0.63, color=COLORS[j], label=label
@@ -336,10 +336,10 @@ def render():
             [
                 [
                     NAMES[i],
-                    f"{row.customers:,}",
-                    f"{row.products:,}",
+                    f"{int(row.customers):,}",
+                    f"{int(row.products):,}",
                     f"{sum(k * row[str(k)] for k in range(1, 6)) / row.reviews:.3f}",
-                    f"{row.duplicate_text:,}",
+                    f"{int(row.duplicate_text):,}",
                 ]
                 for i, (_, row) in enumerate(a.iterrows())
             ],
@@ -347,60 +347,61 @@ def render():
             22,
         )
         para(
-            524,
-            "HyperLogLog++ at precision 14 uses 16,384 registers per sketch, with about 0.81% relative standard error. Exact grouped counts put Gift Card at 143,181 customers and 1,780 products. The HLL estimates differ by +0.65% and −0.06%. A customer may appear in several categories.",
+            551,
+            "DuckDB HyperLogLog estimates are checked against exact grouped counts. For PC, there were 4,056,329 customers and 441,964 products. The estimates were 1.3% and 4.3% lower, respectively. Customers can review more than one category.",
         )
         para(
-            607,
-            "No review ID repeated within a category. Across the ordered stream, 39,171 rows repeated previously seen normalized text. A common short phrase can be genuine, so each distinct review ID was retained. The busiest gift card listing alone drew 28,879 reviews (19.4%).",
-        )
-        para(
-            690,
-            "Estimates come from the Python sketches. The earlier Athena approx_distinct exports use a different estimator and are retained separately for comparison.",
-            103,
-            9,
+            628,
+            "Within PC, 475,577 reviews repeated a normalized headline and body already observed. These are distinct review IDs. Identical wording stays together in one split to limit leakage. Some 2,885,386 PC customers wrote just one review, while one wrote 458.",
         )
         end(pdf)
-
         start(
             4,
             "PARTS III–IV     /     FEATURES AND SPLITS",
-            "What changes across reviews?",
+            "How do the categories differ?",
         )
         for j, (frame, title) in enumerate(
-            [(years, "Review volume by year"), (lengths, "Body length in characters")]
+            [
+                (years, "Volume by year, log scale"),
+                (lengths, "Body length in characters"),
+            ]
         ):
             ax = axes(78 + j * 267, 152, 216, 123)
             for i, cat in enumerate(CATS):
-                arr = frame[cat] / (1000 if j == 0 else a.loc[cat, "reviews"] / 100)
+                arr = (
+                    frame[cat].replace(0, np.nan)
+                    if not j
+                    else frame[cat] * 100 / a.loc[cat, "reviews"]
+                )
                 ax.plot(
                     frame.index,
                     arr,
                     marker="o",
-                    ms=2.8,
-                    lw=1.6,
-                    color=[TEAL, "#bf5c38", INK, "#9272b4"][i],
+                    ms=2.6,
+                    lw=1.5,
+                    color=[TEAL, "#bf5c38", INK, "#9272b4", "#c38c0a"][i],
                     label=NAMES[i],
                 )
             ax.set_title(title, fontsize=10, loc="left", weight="bold", pad=10)
             if j:
                 ax.set_xticks(range(6), ["0", "100", "200", "300", "400", "500+"])
             else:
+                ax.set_yscale("log")
                 ax.set_xticks([2000, 2005, 2010, 2015])
-            ax.set_ylabel("% of category" if j else "Thousands", fontsize=8)
+            ax.set_ylabel("% of category" if j else "Review count", fontsize=8)
             ax.grid(axis="y", alpha=0.15)
         ax.legend(
             loc="upper center",
             bbox_to_anchor=(-0.22, -0.19),
-            ncol=4,
+            ncol=5,
             fontsize=8,
             frameon=False,
         )
         para(
             337,
-            "The series ends on 31 August 2015, so the final year is incomplete. Length bins start at the displayed value, with 500+ as the open-ended last bin. Estimated median body length ranged from 108 characters for gift cards to 208 for personal care appliances.",
+            "PC volume reached 1,997,342 in 2014. The series ends on August 31, 2015, so the last year is partial. Length bins start at their labels. The PC median body length was 172 characters, compared with 109 for gift cards and 205 for personal care.",
         )
-        section(403, "Purchase verification and helpfulness")
+        section(402, "Purchase verification and helpfulness")
         rows = []
         for i, cat in enumerate(CATS):
             z = v.loc[[cat]].set_index("verified_purchase")
@@ -410,58 +411,47 @@ def render():
                 + [f"{q.loc[cat, 'helpful'] / q.loc[cat, 'votes']:.1%}"]
             )
         table(
-            429,
+            428,
             ["Category", "Positive, verified", "Positive, other", "Helpful / votes"],
             rows,
             [122, 146, 126, 134],
-            20,
+            19,
         )
         para(
-            541,
-            "Verified video game reviews were positive about 12.6 percentage points more often. Verification is observational. Differences in products and customers could explain part of this gap.",
+            554,
+            "Positive ratings were about 10.9 percentage points more common among verified PC purchases. Differences in customer and product mix could contribute to this gap.",
             100,
             9.5,
         )
-        section(594, "IV   /   Reproducible full-population split")
+        section(607, "IV   /   Keep identical text in the same split")
         para(
-            619,
-            "The pipeline decodes HTML entities, strips tags, lowercases and normalizes whitespace. Negation is kept. BLAKE2b of the normalized headline and body, modulo 100, assigns buckets 0–69 to training, 70–84 to validation and 85–99 to testing. Identical text stays together.",
-        )
-        para(
-            696,
-            "All buckets are used. Only batch data, IDs, hashes and summary state are needed for the audit. The model stage retains the text, class, category and partition for each review.",
-            103,
-            9,
+            634,
+            "We decode entities, remove HTML tags, lowercase and normalize whitespace while preserving negation. BLAKE2b of the combined text modulo 100 assigns buckets 0–69 to training, 70–84 to validation and 85–99 to testing. All buckets are used. Only training data determine the vocabulary, inverse document frequencies and model parameters.",
         )
         end(pdf)
-
-        start(
-            5,
-            "PARTS V–VI     /     MODEL EVALUATION",
-            "Logistic regression leads on macro F1",
-        )
+        start(5, "PARTS V–VI     /     EVALUATION", "Which model performed best?")
         para(
             112,
-            "The vectorizer learns up to 35,000 word unigrams and bigrams from training data only. It uses sublinear term frequency, smoothed IDF and a minimum document frequency of four. Only text is used as input. Numeric ratings, votes and category are withheld.",
+            "Every 64th training row per block formed a reproducible 81,060-row subset for the vocabulary and 24-component SVD basis. The 35,000 unigram and bigram features use log term frequency and smoothed IDF from all 5,177,779 training reviews. No rating or category is an input.",
         )
         table(
-            184,
+            182,
             ["Partition", "Negative", "Neutral", "Positive", "Total"],
             [
                 [k.title()] + [f"{int(z):,}" for z in [*row, row.sum()]]
                 for k, row in s.iterrows()
             ],
             [118, 103, 103, 102, 102],
-            22,
+            21,
         )
         para(
-            289,
-            "Both Bayes models use smoothing of 0.3. Logistic regression uses balanced class weights and C = 4. LightGBM uses 24 truncated SVD components and 100 balanced trees per class. SVD may discard rare phrases that help distinguish mixed opinions.",
+            281,
+            "Both Bayes models use smoothing 0.3. Balanced logistic regression uses C = 4. The online variant averages three passes of SGD with log loss. LightGBM fits 100 boosting iterations on SVD features. All classifiers use the full training partition.",
             101,
-            9.7,
+            9.6,
         )
         table(
-            357,
+            347,
             ["Model", "Valid macro F1", "Accuracy", "Macro F1", "Weighted F1"],
             [
                 [{"MNB": "Multinomial NB", "Logistic": "Logistic regression"}.get(k, k)]
@@ -469,21 +459,21 @@ def render():
                 for k, row in score.iterrows()
             ],
             [139, 108, 90, 87, 104],
-            22,
+            20,
         )
         para(
-            503,
-            "The first metric is for validation. The other three are test metrics. Macro F1 averages the three class F1 values equally. The majority predictor gets 75.35% accuracy but fails to identify any negative or neutral reviews. Logistic regression improves macro F1 by 0.4452.",
-            103,
-            9.5,
+            501,
+            f"Validation macro F1 selected {name}. The other columns describe test performance. Its test macro F1 exceeds the majority baseline by {best.macro - score.loc['Majority', 'macro']:.4f}. Accuracy alone gives considerable credit for predicting the dominant positive class.",
+            101,
+            9.6,
         )
-        section(572, "Where the selected model makes mistakes")
+        section(569, "Confusion matrix for the selected model")
         table(
-            599,
+            596,
             ["Actual / predicted", "Negative", "Neutral", "Positive", "Class F1"],
             [
                 [k.title()]
-                + [f"{z:,}" for z in row]
+                + [f"{int(z):,}" for z in row]
                 + [f"{classes.loc[k, 'f1-score']:.4f}"]
                 for k, row in cm.iterrows()
             ],
@@ -492,16 +482,15 @@ def render():
         )
         para(
             690,
-            "Of 8,050 predicted neutral reviews, only 2,691 were neutral. The model caught 59.5% of true neutrals, but precision was 33.4%. The largest error was 3,602 positive reviews called neutral.",
-            104,
+            f"Neutral precision was {classes.loc['neutral', 'precision']:.1%} and recall was {classes.loc['neutral', 'recall']:.1%}. The model assigned {cm.loc['neutral', 'positive']:,} neutral reviews to positive and {cm.loc['neutral', 'negative']:,} to negative. Three-star wording often overlaps both extremes.",
+            100,
             9,
         )
         end(pdf)
-
         start(
             6,
             "PARTS VI–IX     /     REPRODUCIBILITY",
-            "Generalization and reproducibility",
+            "Does the result hold across categories?",
         )
         table(
             116,
@@ -516,37 +505,33 @@ def render():
             21,
         )
         para(
-            237,
-            "Macro F1 ranged from 0.6970 for gift cards to 0.7364 for software. Gift cards have the most extreme class imbalance. These results measure new text within observed categories. They do not establish performance on new products, customers or future periods.",
+            258,
+            f"The unweighted average of the five category macro F1 scores is {groups.macro.mean():.4f}. The pooled score of {best.macro:.4f} reflects the influence of PC. Results measure new text within the observed categories. Products and customers can recur across partitions.",
         )
         para(
-            308,
-            "A useful follow-up would mask explicit star phrases and compare a product-level holdout against this grouped-text split. The current scores are descriptive. Repeat customers and products make independent-review confidence intervals questionable.",
+            333,
+            f"On the 69,961 test reviews in the original four categories, macro F1 changed from 0.7317 to {matched.updated_macro:.4f}. Feature fitting also changed, so the difference cannot be attributed to PC alone. Future work could hold out entire products or later dates.",
             102,
-            9.5,
+            9.6,
         )
-        section(377, "VII–IX   /   Tests, automation and version control")
+        section(409, "VII–IX   /   Testing and automation")
         para(
-            402,
-            "The local tests check label boundaries, negation, hashing, TSV-to-Parquet conversion, missing and invalid inputs, duplicate handling, five prediction pipelines and class probabilities. Further checks reconcile all four populations and recompute reported metrics from the confusion matrix.",
+            436,
+            "Unit and integration tests cover cleaning, hash assignment, batch processing, model probabilities, category totals and performance reconstructed from the confusion matrix. GitHub Actions runs tests and regenerates this report without credentials or raw reviews.",
         )
+        section(524, "Appendix   /   Reproduce the study")
         para(
-            475,
-            "The original SageMaker study ran three candidates followed by two additional comparisons on the same split. The packaged runner consolidates the five models and selects by validation macro F1. The GitHub Actions workflow runs the test suite on pushes and pull requests.",
+            551,
+            "The Athena statements are in appendix/athena.sql. The scripts directory includes the pipeline runner. The package builds sparse matrices on disk and the notebooks inspect aggregate results offline. Reproduction needs the five original Kaggle TSVs for training.",
+            102,
+            9.7,
         )
-        section(551, "Appendix   /   Reproduction guide")
-        para(
-            576,
-            "The input SELECT is in reports/source.sql. The Python Parquet writer and Glue registration are in src/amazon_review_sentiment/cloud.py. See appendix/athena.sql for the table definitions and sql/ for the six aggregate queries. Results are in reports/.",
-            101,
-            9.5,
-        )
-        box(42, 645, 528, 60, PALE)
-        text(54, 655, "uv run --locked pytest -q", 9, INK, True, family="monospace")
-        text(54, 678, "bash scripts/run_pipeline.sh", 9, INK, True, family="monospace")
+        box(42, 635, 528, 60, PALE)
+        text(54, 645, "uv run --locked pytest -q", 9, INK, True, family="monospace")
+        text(54, 668, "bash scripts/run_pipeline.sh", 9, INK, True, family="monospace")
         text(
             42,
-            718,
+            713,
             "Dataset  /  kaggle.com/datasets/cynthiarempel/amazon-us-customer-reviews-dataset",
             8,
             TEAL,
